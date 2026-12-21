@@ -1,0 +1,361 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #ffffff;
+  --color-foreground: #000000;
+  --color-bitcoin: #f7931a;
+  --color-muted: #666666;
+  --color-online: #22c55e;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  min-height: 100dvh;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-bitcoin);
+  outline-offset: 3px;
+}
+
+.home-shell {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  background: var(--color-background);
+  padding: max(0.75rem, env(safe-area-inset-top)) 1rem
+    max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.home-main {
+  display: flex;
+  width: min(100%, 44rem);
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.home-heading {
+  margin: 0;
+  max-width: 100%;
+  color: var(--color-foreground);
+  font-size: clamp(2.25rem, 1.45rem + 4.2vw, 5rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+.home-subtitle {
+  margin: clamp(0.4rem, 1.2dvh, 0.85rem) 0 0;
+  color: var(--color-foreground);
+  font-size: clamp(1rem, 0.85rem + 0.7vw, 1.5rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.home-counter {
+  margin: clamp(0.7rem, 2.2dvh, 1.5rem) 0 0;
+  min-width: 10ch;
+  color: var(--color-foreground);
+  font-size: clamp(2.75rem, 1.6rem + 5vw, 5.5rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+
+.home-counter-label,
+.home-response,
+.home-presence,
+.home-footer {
+  color: var(--color-muted);
+}
+
+.home-counter-label {
+  margin: 0.4rem 0 0;
+  max-width: 22rem;
+  font-size: clamp(0.8rem, 0.74rem + 0.3vw, 0.95rem);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.home-presence {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 14.5rem;
+  margin: clamp(0.55rem, 1.6dvh, 1rem) 0 0;
+  font-size: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.online-count {
+  display: inline-block;
+  min-width: 13.5rem;
+  font-variant-numeric: tabular-nums;
+  animation: online-count-in 180ms ease-out;
+}
+
+.online-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--color-online);
+  opacity: 0.45;
+}
+
+.online-dot.is-live {
+  opacity: 1;
+  animation: online-pulse 1.8s ease-in-out infinite;
+}
+
+.adam-stage {
+  --adam-size: clamp(12.75rem, 58vw, 15.25rem);
+  --adam-hide: 3.15rem;
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  margin-top: clamp(0.35rem, 1.4dvh, 0.9rem);
+  padding-top: calc(var(--adam-size) - var(--adam-hide));
+}
+
+.adam-peek {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 0;
+  width: var(--adam-size);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.adam-peek-image {
+  width: 100%;
+  height: auto;
+}
+
+.bitcoin-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.coin-button {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+  width: min(100%, 26.25rem);
+  min-height: 3.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.85rem 0.9rem 0.95rem;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background: var(--color-bitcoin);
+  box-shadow: 0 6px 0 #000000;
+  color: #000000;
+  cursor: pointer;
+  font-size: clamp(0.78rem, 0.58rem + 1.15vw, 1.2rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+  transform: translateY(0);
+  transition:
+    transform 80ms ease,
+    box-shadow 80ms ease,
+    filter 80ms ease;
+}
+
+.coin-button:active {
+  box-shadow: 0 2px 0 #000000;
+  transform: translateY(4px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .coin-button:hover {
+    filter: brightness(1.04);
+  }
+}
+
+.home-response {
+  display: flex;
+  min-height: 2.6em;
+  align-items: flex-start;
+  justify-content: center;
+  margin: clamp(0.7rem, 1.8dvh, 1.1rem) 0 0;
+  max-width: 24rem;
+  font-size: clamp(0.9rem, 0.82rem + 0.35vw, 1.05rem);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.home-footer {
+  width: min(100%, 44rem);
+  margin-top: auto;
+  padding-top: clamp(0.75rem, 2dvh, 1.5rem);
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.home-footer p {
+  margin: 0;
+}
+
+.home-footer a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+@keyframes online-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+@keyframes online-count-in {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-height: 700px) {
+  .home-heading {
+    font-size: clamp(2.25rem, 1.4rem + 3.4vw, 3.75rem);
+  }
+
+  .home-counter {
+    font-size: clamp(2.4rem, 1.5rem + 3.8vw, 4.5rem);
+  }
+
+  .adam-stage {
+    --adam-size: clamp(12.5rem, 54vw, 14.75rem);
+    --adam-hide: 3rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .adam-stage {
+    --adam-size: clamp(16.25rem, 18vw + 6dvh, 20rem);
+  }
+}
+
+@media (max-height: 700px) and (min-width: 768px) {
+  .adam-stage {
+    --adam-size: clamp(16rem, 20dvh + 8vw, 17.5rem);
+  }
+}
+
+@media (max-width: 360px) {
+  .home-shell {
+    padding-inline: 0.75rem;
+  }
+
+  .home-heading {
+    font-size: 2.25rem;
+    letter-spacing: -0.06em;
+  }
+
+  .coin-button {
+    font-size: 0.78rem;
+    letter-spacing: 0.01em;
+    padding-inline: 0.55rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .online-dot,
+  .online-dot.is-live,
+  .online-count {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .coin-button,
+  .coin-button:active {
+    transition: none;
+  }
+}

@@ -1,0 +1,60 @@
+import { BATCH_IDEMPOTENCY_TTL_SECONDS } from "@/lib/constants";
+import { redisKey } from "@/lib/namespace";
+import { presenceMinScore } from "@/lib/presence";
+import type { RedisEvalClient } from "@/lib/redis-types";
+import { CLICK_BATCH_SCRIPT } from "@/lib/scripts";
+import { parseNonNegativeInteger } from "@/lib/validation";
+
+export type ClickBatchResult = {
+  clicks: number;
+  accepted: boolean;
+  online: number | null;
+};
+
+export async function applyClickBatch(
+  redis: RedisEvalClient,
+  input: {
+    batchId: string;
+    sessionId: string;
+    clicks: number;
+    heartbeat: boolean;
+    nowMs?: number;
+  },
+): Promise<ClickBatchResult> {
+  const nowMs = input.nowMs ?? Date.now();
+  const result = await redis.eval<unknown[]>(
+    CLICK_BATCH_SCRIPT,
+    [
+      redisKey("clicks"),
+      redisKey(`batch:${input.batchId}`),
+      redisKey("presence"),
+    ],
+    [
+      input.clicks,
+      BATCH_IDEMPOTENCY_TTL_SECONDS,
+      input.sessionId,
+      nowMs,
+      input.heartbeat ? 1 : 0,
+      presenceMinScore(nowMs),
+    ],
+  );
+
+  if (!Array.isArray(result) || result.length < 2) {
+    throw new Error("CLICK_SCRIPT_INVALID_RESULT");
+  }
+
+  const total = parseNonNegativeInteger(result[0]);
+  const acceptedFlag = Number(result[1]);
+  const onlineRaw = result.length > 2 ? Number(result[2]) : -1;
+
+  if (total === null || (acceptedFlag !== 0 && acceptedFlag !== 1)) {
+    throw new Error("CLICK_SCRIPT_INVALID_RESULT");
+  }
+
+  return {
+    clicks: total,
+    accepted: acceptedFlag === 1,
+    online:
+      Number.isInteger(onlineRaw) && onlineRaw >= 0 ? onlineRaw : null,
+  };
+}
