@@ -7,6 +7,7 @@ import {
   BitcoinParticles,
   type BitcoinParticlesHandle,
 } from "@/components/bitcoin-particles";
+import { CountingNumber } from "@/components/ui/counting-number";
 
 import {
   MAX_BATCH_CLICKS,
@@ -82,7 +83,8 @@ async function fetchJson(
 }
 
 export function HomeExperience() {
-  const [countLabel, setCountLabel] = useState("—");
+  const [countValue, setCountValue] = useState<number | null>(null);
+  const [countIntroDone, setCountIntroDone] = useState(false);
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [presenceLive, setPresenceLive] = useState(false);
   const [response, setResponse] = useState(INITIAL_RESPONSE);
@@ -109,8 +111,7 @@ export function HomeExperience() {
   const flushInFlightRef = useRef(false);
 
   function publishCount() {
-    const displayed = displayedClicks(engineRef.current);
-    setCountLabel(displayed === null ? "—" : formatCount(displayed));
+    setCountValue(displayedClicks(engineRef.current));
   }
 
   function publishOnline(value: unknown) {
@@ -410,6 +411,7 @@ export function HomeExperience() {
     personalTotalRef.current += 1;
     lastClickAtRef.current = Date.now();
     publishCount();
+    setCountIntroDone(true);
     setResponse((current) => nextResponse(current));
     schedulePersonalPersist();
     particlesRef.current?.burstFromButton(
@@ -508,7 +510,20 @@ export function HomeExperience() {
   return (
     <>
       <BitcoinParticles ref={particlesRef} />
-      <p className="home-counter tabular-nums">{countLabel}</p>
+      <p className="home-counter tabular-nums">
+        {countValue === null ? (
+          "—"
+        ) : countIntroDone ? (
+          formatCount(countValue)
+        ) : (
+          <CountingNumber
+            grouping
+            trigger="view"
+            value={countValue}
+            onComplete={() => setCountIntroDone(true)}
+          />
+        )}
+      </p>
       <p className="home-counter-label">
         times we&apos;ve asked Adam to move the coins.
       </p>

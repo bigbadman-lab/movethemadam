@@ -75,10 +75,11 @@ select {
 .home-main {
   display: flex;
   width: min(100%, 44rem);
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-top: clamp(1.15rem, 3.2dvh, 2.25rem);
   text-align: center;
 }
 
@@ -253,8 +254,7 @@ select {
 
 .home-footer {
   width: min(100%, 44rem);
-  margin-top: auto;
-  padding-top: clamp(0.75rem, 2dvh, 1.5rem);
+  margin-top: clamp(1rem, 2.2dvh, 1.4rem);
   text-align: center;
   font-size: 0.75rem;
   font-weight: 500;
