@@ -143,7 +143,6 @@ select {
 
 .online-count {
   display: inline-block;
-  min-width: 13.5rem;
   font-variant-numeric: tabular-nums;
   animation: online-count-in 180ms ease-out;
 }
