@@ -91,6 +91,17 @@ select {
   gap: 0.4rem;
 }
 
+.community-token {
+  width: 100%;
+  justify-content: center;
+}
+
+.community-address {
+  color: #000000;
+  font-size: 0.7rem;
+  letter-spacing: 0;
+}
+
 .donation-label {
   margin: 0;
   color: var(--color-muted);
@@ -99,6 +110,11 @@ select {
   letter-spacing: 0.14em;
   line-height: 1;
   text-transform: uppercase;
+}
+
+.community-label {
+  letter-spacing: 0.04em;
+  text-transform: none;
 }
 
 .donation-list {
@@ -574,7 +590,9 @@ select {
   .share-button,
   .share-button:active,
   .donation-chip,
-  .donation-chip:active {
+  .donation-chip:active,
+  .community-token,
+  .community-token:active {
     transition: none;
   }
 }

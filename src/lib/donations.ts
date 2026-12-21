@@ -1,3 +1,10 @@
+export const COMMUNITY_TOKEN = {
+  id: "token",
+  label: "Token launched by community",
+  address: "8T5kRFnm3ndW6vrRHsp859kft4Ryf9nJBuash1WXpump",
+  icon: "/solana.svg",
+} as const;
+
 export const DONATION_WALLETS = [
   {
     id: "btc",
