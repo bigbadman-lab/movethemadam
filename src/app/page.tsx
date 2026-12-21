@@ -1,3 +1,4 @@
+import { DonationBar } from "@/components/donation-bar";
 import { HomeExperience } from "@/components/home-experience";
 import { getActivityChannel } from "@/lib/namespace";
 import { PRODUCTION_SITE_URL, SITE_TITLE } from "@/lib/site";
@@ -27,6 +28,7 @@ function XLogo() {
 export default function Home() {
   return (
     <div className="home-shell">
+      <DonationBar />
       <main className="home-main">
         <h1 className="home-heading">
           Move them, Adam<span className="text-bitcoin">.</span>
