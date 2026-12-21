@@ -8,7 +8,7 @@ import {
   ACTIVITY_PENDING_TTL_SECONDS,
 } from "@/lib/constants";
 import { redisKey } from "@/lib/namespace";
-import { presenceMinScore } from "@/lib/presence";
+import { presenceMinScore, recentMinScore } from "@/lib/presence";
 import { activityChannel } from "@/lib/realtime";
 import { getRedis } from "@/lib/redis";
 import {
@@ -73,6 +73,7 @@ async function takePendingActivity(): Promise<{
   originCount: number;
   origins: string[];
   online: number;
+  recent: number;
   shouldEmit: boolean;
 }> {
   const redis = getRedis();
@@ -87,8 +88,16 @@ async function takePendingActivity(): Promise<{
       redisKey("activity:seq"),
       redisKey("presence"),
       redisKey("activity:online"),
+      redisKey("recent"),
+      redisKey("activity:recent"),
     ],
-    [ACTIVITY_MAX_ORIGINS, presenceMinScore(nowMs) - 1, presenceMinScore(nowMs)],
+    [
+      ACTIVITY_MAX_ORIGINS,
+      presenceMinScore(nowMs) - 1,
+      presenceMinScore(nowMs),
+      recentMinScore(nowMs) - 1,
+      recentMinScore(nowMs),
+    ],
   );
   const rows = Array.isArray(result) ? result : [];
 
@@ -108,6 +117,7 @@ async function takePendingActivity(): Promise<{
     originCount,
     origins,
     online: asNumber(rows[5]),
+    recent: asNumber(rows[7]),
     shouldEmit: asNumber(rows[6]) === 1,
   };
 }
@@ -145,6 +155,7 @@ async function emitActivityTick(): Promise<boolean> {
     o: snapshot.origins,
     oc: snapshot.originCount,
     n: snapshot.online,
+    r: snapshot.recent,
   });
 
   return true;

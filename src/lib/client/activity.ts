@@ -13,6 +13,7 @@ export type ActivityTickPayload = {
   o: string[];
   oc: number;
   n: number;
+  r?: number;
 };
 
 export function parseActivityTick(value: unknown): ActivityTickPayload | null {
@@ -57,6 +58,11 @@ export function parseActivityTick(value: unknown): ActivityTickPayload | null {
     o: origins,
     oc: data.oc,
     n: data.n,
+    ...(typeof data.r === "number" &&
+    Number.isInteger(data.r) &&
+    data.r >= 0
+      ? { r: data.r }
+      : {}),
   };
 }
 

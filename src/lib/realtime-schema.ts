@@ -12,6 +12,7 @@ export const realtimeSchema = {
       o: z.array(z.string()).max(ACTIVITY_MAX_ORIGINS),
       oc: z.number().int().nonnegative(),
       n: z.number().int().nonnegative(),
+      r: z.number().int().nonnegative().optional(),
     }),
   },
 };

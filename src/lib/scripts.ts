@@ -2,7 +2,7 @@ export const CLICK_BATCH_SCRIPT = `
 local claimed = redis.call("SET", KEYS[2], "1", "NX", "EX", ARGV[2])
 if not claimed then
   local current = redis.call("GET", KEYS[1])
-  return { tonumber(current) or 0, 0, -1 }
+  return { tonumber(current) or 0, 0, -1, -1 }
 end
 
 local incr_ok, total = pcall(redis.call, "INCRBY", KEYS[1], ARGV[1])
@@ -12,16 +12,19 @@ if not incr_ok then
 end
 
 local online = -1
+local recent = -1
 if ARGV[5] == "1" then
   redis.call("ZADD", KEYS[3], ARGV[4], ARGV[3])
   if ARGV[7] ~= "" then
     redis.call("SADD", KEYS[4], ARGV[7])
     redis.call("EXPIRE", KEYS[4], ARGV[8])
   end
+  redis.call("ZADD", KEYS[5], ARGV[4], ARGV[3])
   online = redis.call("ZCOUNT", KEYS[3], ARGV[6], "+inf")
+  recent = redis.call("ZCOUNT", KEYS[5], ARGV[9], "+inf")
 end
 
-return { total, 1, online }
+return { total, 1, online, recent }
 `;
 
 export const RATE_LIMIT_SCRIPT = `
@@ -38,10 +41,15 @@ if ARGV[3] ~= "" then
   redis.call("SADD", KEYS[2], ARGV[3])
   redis.call("EXPIRE", KEYS[2], ARGV[7])
 end
+redis.call("ZADD", KEYS[3], ARGV[1], ARGV[2])
 if ARGV[4] == "1" then
   redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[5])
+  redis.call("ZREMRANGEBYSCORE", KEYS[3], "-inf", ARGV[8])
 end
-return redis.call("ZCOUNT", KEYS[1], ARGV[6], "+inf")
+return {
+  redis.call("ZCOUNT", KEYS[1], ARGV[6], "+inf"),
+  redis.call("ZCOUNT", KEYS[3], ARGV[9], "+inf")
+}
 `;
 
 export const PRESENCE_LEAVE_SCRIPT = `
@@ -57,12 +65,19 @@ if remaining == 0 then
   redis.call("DEL", KEYS[2])
 end
 redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[3])
-return redis.call("ZCOUNT", KEYS[1], ARGV[4], "+inf")
+return {
+  redis.call("ZCOUNT", KEYS[1], ARGV[4], "+inf"),
+  redis.call("ZCOUNT", KEYS[3], ARGV[5], "+inf")
+}
 `;
 
 export const PRESENCE_SWEEP_SCRIPT = `
 redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1])
-return redis.call("ZCOUNT", KEYS[1], ARGV[2], "+inf")
+redis.call("ZREMRANGEBYSCORE", KEYS[2], "-inf", ARGV[3])
+return {
+  redis.call("ZCOUNT", KEYS[1], ARGV[2], "+inf"),
+  redis.call("ZCOUNT", KEYS[2], ARGV[4], "+inf")
+}
 `;
 
 export const ACTIVITY_RECORD_SCRIPT = `
@@ -91,18 +106,22 @@ local origin_count = #origins
 redis.call("DEL", KEYS[1], KEYS[2], KEYS[3])
 local total = tonumber(redis.call("GET", KEYS[4]) or "0")
 redis.call("ZREMRANGEBYSCORE", KEYS[6], "-inf", ARGV[2])
+redis.call("ZREMRANGEBYSCORE", KEYS[8], "-inf", ARGV[4])
 local online = redis.call("ZCOUNT", KEYS[6], ARGV[3], "+inf")
+local recent = redis.call("ZCOUNT", KEYS[8], ARGV[5], "+inf")
 local last_online = tonumber(redis.call("GET", KEYS[7]) or "-1")
+local last_recent = tonumber(redis.call("GET", KEYS[9]) or "-1")
 local capped = {}
 for i = 1, math.min(origin_count, tonumber(ARGV[1])) do
   capped[i] = origins[i]
 end
-if pending <= 0 and online == last_online then
-  return { pending, total, 0, origin_count, capped, online, 0 }
+if pending <= 0 and online == last_online and recent == last_recent then
+  return { pending, total, 0, origin_count, capped, online, 0, recent }
 end
 local seq = redis.call("INCR", KEYS[5])
 redis.call("SET", KEYS[7], online)
-return { pending, total, seq, origin_count, capped, online, 1 }
+redis.call("SET", KEYS[9], recent)
+return { pending, total, seq, origin_count, capped, online, 1, recent }
 `;
 
 export const ACTIVITY_RELEASE_SCRIPT = `

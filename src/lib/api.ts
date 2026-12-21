@@ -133,6 +133,7 @@ export async function handleClicksPost(request: Request): Promise<Response> {
       clicks: result.clicks,
       accepted: result.accepted,
       ...(result.online === null ? {} : { online: result.online }),
+      ...(result.recent === null ? {} : { recent: result.recent }),
     },
     200,
   );
@@ -175,5 +176,5 @@ export async function handlePresencePost(request: Request): Promise<Response> {
 
   after(() => publishPresenceActivity());
 
-  return jsonResponse({ online: result }, 200);
+  return jsonResponse({ online: result.online, recent: result.recent }, 200);
 }

@@ -12,9 +12,11 @@ import { AppRealtimeProvider } from "@/components/realtime-provider";
 import { CountingNumber } from "@/components/ui/counting-number";
 
 import {
+  LIVE_PRESENCE_THRESHOLD,
   MAX_BATCH_CLICKS,
   PERSONAL_PERSIST_MS,
   PRESENCE_HEARTBEAT_MS,
+  RECENT_DISPLAY_REFRESH_MS,
   REMOTE_BURST_MIN_INTERVAL_MS,
   REMOTE_PRESS_MS,
   REMOTE_RESPONSE_MIN_INTERVAL_MS,
@@ -43,7 +45,7 @@ import {
 } from "@/lib/client/click-engine";
 import {
   formatCount,
-  formatOnlinePresence,
+  formatPresenceLabel,
   pollDelayMs,
   shouldFetchStats,
   shouldPiggybackHeartbeat,
@@ -152,7 +154,9 @@ function HomeExperienceInner({
   const [countValue, setCountValue] = useState<number | null>(null);
   const [countIntroDone, setCountIntroDone] = useState(false);
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
+  const [recentCount, setRecentCount] = useState<number | null>(null);
   const [presenceLive, setPresenceLive] = useState(false);
+  const [presencePulse, setPresencePulse] = useState(0);
   const [response, setResponse] = useState(INITIAL_RESPONSE);
   const [realtimeEnabled, setRealtimeEnabled] = useState(true);
   const [realtimeStatus, setRealtimeStatus] = useState("disconnected");
@@ -175,6 +179,9 @@ function HomeExperienceInner({
   const lastClickAtRef = useRef(0);
   const lastClicksAtRef = useRef(0);
   const lastOnlineAtRef = useRef(0);
+  const latestOnlineRef = useRef<number | null>(null);
+  const latestRecentRef = useRef<number | null>(null);
+  const displayedOnlineRef = useRef<number | null>(null);
   const lastHeartbeatAtRef = useRef(0);
   const lastRemoteBurstAtRef = useRef(0);
   const lastRemoteResponseAtRef = useRef(0);
@@ -190,14 +197,45 @@ function HomeExperienceInner({
     setCountValue(displayedClicks(engineRef.current));
   }
 
-  function publishOnline(value: unknown) {
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+  function applyPresenceDisplay() {
+    const online = latestOnlineRef.current;
+    if (online === null) {
       return;
     }
 
+    displayedOnlineRef.current = online;
+    setOnlineCount(online);
+    setRecentCount(latestRecentRef.current);
+  }
+
+  function publishPresence(onlineValue: unknown, recentValue?: unknown) {
+    if (
+      typeof onlineValue !== "number" ||
+      !Number.isInteger(onlineValue) ||
+      onlineValue < 0
+    ) {
+      return;
+    }
+
+    latestOnlineRef.current = onlineValue;
+    if (
+      typeof recentValue === "number" &&
+      Number.isInteger(recentValue) &&
+      recentValue >= 0
+    ) {
+      latestRecentRef.current = recentValue;
+    }
+
     lastOnlineAtRef.current = Date.now();
-    setOnlineCount(value);
     setPresenceLive(true);
+
+    const displayed = displayedOnlineRef.current;
+    const nextLive = onlineValue >= LIVE_PRESENCE_THRESHOLD;
+    const wasLive =
+      displayed !== null && displayed >= LIVE_PRESENCE_THRESHOLD;
+    if (displayed === null || nextLive || wasLive !== nextLive) {
+      applyPresenceDisplay();
+    }
   }
 
   function markHeartbeat(now = Date.now()) {
@@ -296,7 +334,7 @@ function HomeExperienceInner({
     if (event.s <= lastActivitySeqRef.current) {
       engineRef.current = applyRealtimeTotal(engineRef.current, event.t);
       lastClicksAtRef.current = Date.now();
-      publishOnline(event.n);
+      publishPresence(event.n, event.r);
       publishCount();
       return;
     }
@@ -304,7 +342,7 @@ function HomeExperienceInner({
     lastActivitySeqRef.current = event.s;
     engineRef.current = applyRealtimeTotal(engineRef.current, event.t);
     lastClicksAtRef.current = Date.now();
-    publishOnline(event.n);
+    publishPresence(event.n, event.r);
     publishCount();
 
     if (event.d <= 0) {
@@ -411,11 +449,12 @@ function HomeExperienceInner({
           batchId: string;
           clicks: number;
           online?: number;
+          recent?: number;
         };
         engineRef.current = applyClickAck(engineRef.current, ack);
         lastClicksAtRef.current = nowMs();
         if (typeof ack.online === "number") {
-          publishOnline(ack.online);
+          publishPresence(ack.online, ack.recent);
           markHeartbeat();
         }
         publishCount();
@@ -483,10 +522,14 @@ function HomeExperienceInner({
         "clicks" in result.body &&
         "online" in result.body
       ) {
-        const stats = result.body as { clicks: number; online: number };
+        const stats = result.body as {
+          clicks: number;
+          online: number;
+          recent?: number;
+        };
         engineRef.current = applyStatsSnapshot(engineRef.current, stats.clicks);
         lastClicksAtRef.current = nowMs();
-        publishOnline(stats.online);
+        publishPresence(stats.online, stats.recent);
         publishCount();
       } else {
         engineRef.current = markStatsUnavailable(engineRef.current);
@@ -554,7 +597,8 @@ function HomeExperienceInner({
         typeof result.body === "object" &&
         "online" in result.body
       ) {
-        publishOnline((result.body as { online: number }).online);
+        const body = result.body as { online: number; recent?: number };
+        publishPresence(body.online, body.recent);
         markHeartbeat();
       }
     } catch {
@@ -666,6 +710,7 @@ function HomeExperienceInner({
 
       hiddenFlushSentRef.current = false;
       liveEffectsAfterRef.current = nowMs();
+      applyPresenceDisplay();
       void refreshStats();
       void sendPresence(true);
       scheduleFlush();
@@ -695,6 +740,7 @@ function HomeExperienceInner({
 
       hiddenFlushSentRef.current = false;
       liveEffectsAfterRef.current = nowMs();
+      applyPresenceDisplay();
       void refreshStats();
       void sendPresence(true);
       scheduleFlush();
@@ -755,6 +801,26 @@ function HomeExperienceInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [realtimeStatus]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!visibleRef.current) {
+        return;
+      }
+
+      applyPresenceDisplay();
+      const online = displayedOnlineRef.current;
+      if (online !== null && online < LIVE_PRESENCE_THRESHOLD) {
+        setPresencePulse((tick) => tick + 1);
+      }
+    }, RECENT_DISPLAY_REFRESH_MS);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+    // Display refresh uses the latest in-memory counts only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <>
       <Suspense fallback={null}>
@@ -790,10 +856,20 @@ function HomeExperienceInner({
           aria-hidden="true"
         />
         <span
-          key={onlineCount === null ? "loading" : onlineCount}
-          className="online-count"
+          key={
+            onlineCount === null
+              ? "loading"
+              : formatPresenceLabel(onlineCount, recentCount)
+          }
+          className={
+            onlineCount !== null && onlineCount < LIVE_PRESENCE_THRESHOLD
+              ? presencePulse % 2 === 0
+                ? "online-count is-refresh-pulse"
+                : "online-count is-refresh-pulse-alt"
+              : "online-count"
+          }
         >
-          {formatOnlinePresence(onlineCount)}
+          {formatPresenceLabel(onlineCount, recentCount)}
         </span>
       </p>
 

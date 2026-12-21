@@ -1,4 +1,5 @@
 import {
+  LIVE_PRESENCE_THRESHOLD,
   PRESENCE_HEARTBEAT_MS,
   STATS_CDN_CACHE_SECONDS,
   STATS_POLL_IDLE_MS,
@@ -18,6 +19,29 @@ export function formatOnlinePresence(online: number | null): string {
 
   const noun = online === 1 ? "person" : "people";
   return `${formatCount(online)} ${noun} waiting for Adam`;
+}
+
+export function formatRecentPresence(recent: number | null): string {
+  if (recent === null) {
+    return "— recently active";
+  }
+
+  return `${formatCount(recent)} recently active`;
+}
+
+export function formatPresenceLabel(
+  online: number | null,
+  recent: number | null,
+): string {
+  if (online === null) {
+    return formatOnlinePresence(null);
+  }
+
+  if (online >= LIVE_PRESENCE_THRESHOLD) {
+    return formatOnlinePresence(online);
+  }
+
+  return formatRecentPresence(recent);
 }
 
 export function pollDelayMs(
