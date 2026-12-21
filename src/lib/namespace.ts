@@ -17,3 +17,17 @@ export function getRedisNamespace(
 export function redisKey(suffix: string, namespace = getRedisNamespace()): string {
   return `${namespace}${suffix}`;
 }
+
+export function getActivityChannel(
+  vercelEnv = process.env.VERCEL_ENV ?? process.env.NEXT_PUBLIC_VERCEL_ENV,
+): string {
+  if (vercelEnv === "production") {
+    return "mta-prod-activity";
+  }
+
+  if (vercelEnv === "preview") {
+    return "mta-preview-activity";
+  }
+
+  return "mta-dev-activity";
+}

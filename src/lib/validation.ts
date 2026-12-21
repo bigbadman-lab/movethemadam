@@ -6,10 +6,13 @@ export type ClickPayload = {
   sessionId: string;
   clicks: number;
   heartbeat?: boolean;
+  tabId?: string;
 };
 
 export type PresencePayload = {
   sessionId: string;
+  tabId?: string;
+  leave?: boolean;
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -28,7 +31,9 @@ export function parseClickPayload(value: unknown): ClickPayload | null {
     return null;
   }
 
-  if (!hasOnlyKeys(value, ["batchId", "sessionId", "clicks", "heartbeat"])) {
+  if (
+    !hasOnlyKeys(value, ["batchId", "sessionId", "clicks", "heartbeat", "tabId"])
+  ) {
     return null;
   }
 
@@ -52,16 +57,24 @@ export function parseClickPayload(value: unknown): ClickPayload | null {
     return null;
   }
 
+  if (value.tabId !== undefined && !isUuid(value.tabId)) {
+    return null;
+  }
+
   return {
     batchId: value.batchId,
     sessionId: value.sessionId,
     clicks: value.clicks,
     heartbeat: value.heartbeat === true,
+    tabId: typeof value.tabId === "string" ? value.tabId : undefined,
   };
 }
 
 export function parsePresencePayload(value: unknown): PresencePayload | null {
-  if (!isPlainObject(value) || !hasOnlyKeys(value, ["sessionId"])) {
+  if (
+    !isPlainObject(value) ||
+    !hasOnlyKeys(value, ["sessionId", "tabId", "leave"])
+  ) {
     return null;
   }
 
@@ -69,7 +82,23 @@ export function parsePresencePayload(value: unknown): PresencePayload | null {
     return null;
   }
 
-  return { sessionId: value.sessionId };
+  if (value.tabId !== undefined && !isUuid(value.tabId)) {
+    return null;
+  }
+
+  if (value.leave !== undefined && typeof value.leave !== "boolean") {
+    return null;
+  }
+
+  if (value.leave === true && typeof value.tabId !== "string") {
+    return null;
+  }
+
+  return {
+    sessionId: value.sessionId,
+    tabId: typeof value.tabId === "string" ? value.tabId : undefined,
+    leave: value.leave === true,
+  };
 }
 
 export function parseNonNegativeInteger(value: unknown): number | null {

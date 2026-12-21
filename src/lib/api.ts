@@ -1,9 +1,15 @@
+import { after } from "next/server";
+
 import {
   CLICK_RATE_LIMIT,
   PRESENCE_RATE_LIMIT,
   STATS_CDN_CACHE_SECONDS,
   STATS_CDN_STALE_SECONDS,
 } from "@/lib/constants";
+import {
+  publishAcceptedActivity,
+  publishPresenceActivity,
+} from "@/lib/activity";
 import { applyClickBatch } from "@/lib/clicks";
 import {
   getClientIp,
@@ -12,7 +18,7 @@ import {
   jsonResponse,
   readBoundedJson,
 } from "@/lib/http";
-import { recordPresence } from "@/lib/presence";
+import { leavePresence, recordPresence } from "@/lib/presence";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { getRedis } from "@/lib/redis";
 import type { RedisEvalClient } from "@/lib/redis-types";
@@ -104,11 +110,21 @@ export async function handleClicksPost(request: Request): Promise<Response> {
       sessionId: payload.sessionId,
       clicks: payload.clicks,
       heartbeat: payload.heartbeat === true,
+      tabId: payload.tabId,
     }),
   );
 
   if (result instanceof Response) {
     return result;
+  }
+
+  if (result.accepted) {
+    after(() =>
+      publishAcceptedActivity({
+        clicks: payload.clicks,
+        tabId: payload.tabId,
+      }),
+    );
   }
 
   return jsonResponse(
@@ -142,13 +158,22 @@ export async function handlePresencePost(request: Request): Promise<Response> {
     return guard;
   }
 
-  const result = await withRedis((redis) =>
-    recordPresence(redis, payload.sessionId),
-  );
+  const result = await withRedis(async (redis) => {
+    if (payload.leave && payload.tabId) {
+      return leavePresence(redis, payload.sessionId, payload.tabId);
+    }
+
+    return recordPresence(redis, payload.sessionId, {
+      tabId: payload.tabId,
+      trim: true,
+    });
+  });
 
   if (result instanceof Response) {
     return result;
   }
+
+  after(() => publishPresenceActivity());
 
   return jsonResponse({ online: result }, 200);
 }

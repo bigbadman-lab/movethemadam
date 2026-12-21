@@ -1,6 +1,6 @@
 import { PRESENCE_STATS_TRIM_PROBABILITY } from "@/lib/constants";
 import { redisKey } from "@/lib/namespace";
-import { countPresence, presenceMinScore } from "@/lib/presence";
+import { countPresence, sweepPresence } from "@/lib/presence";
 import type { RedisEvalClient } from "@/lib/redis-types";
 import { parseNonNegativeInteger } from "@/lib/validation";
 
@@ -20,11 +20,7 @@ export async function readPublicStats(
   nowMs = Date.now(),
 ): Promise<PublicStats> {
   if (shouldTrimPresenceOnStats()) {
-    await redis.zremrangebyscore(
-      redisKey("presence"),
-      "-inf",
-      presenceMinScore(nowMs) - 1,
-    );
+    await sweepPresence(redis, nowMs);
   }
 
   const [rawClicks, online] = await Promise.all([

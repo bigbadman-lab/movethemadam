@@ -1,4 +1,5 @@
 import { HomeExperience } from "@/components/home-experience";
+import { getActivityChannel } from "@/lib/namespace";
 
 const TWEET_URL = "https://x.com/adam3us/status/2134715423438331926";
 
@@ -10,7 +11,7 @@ export default function Home() {
           Move them, Adam<span className="text-bitcoin">.</span>
         </h1>
         <p className="home-subtitle">We know it&apos;s you.</p>
-        <HomeExperience />
+        <HomeExperience activityChannel={getActivityChannel()} />
       </main>
 
       <footer className="home-footer">

@@ -5,7 +5,7 @@ import { RATE_LIMIT_SCRIPT } from "@/lib/scripts";
 
 export async function consumeRateLimit(
   redis: RedisEvalClient,
-  kind: "clicks" | "presence",
+  kind: "clicks" | "presence" | "realtime",
   ipHash: string,
   limit: number,
 ): Promise<{ allowed: boolean; remaining: number }> {

@@ -1,23 +1,35 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
+import { browser } from "react-dom";
 
 import {
   BitcoinParticles,
   type BitcoinParticlesHandle,
 } from "@/components/bitcoin-particles";
+import { AppRealtimeProvider } from "@/components/realtime-provider";
 import { CountingNumber } from "@/components/ui/counting-number";
 
 import {
   MAX_BATCH_CLICKS,
   PERSONAL_PERSIST_MS,
   PRESENCE_HEARTBEAT_MS,
+  REMOTE_BURST_MIN_INTERVAL_MS,
+  REMOTE_PRESS_MS,
+  REMOTE_RESPONSE_MIN_INTERVAL_MS,
   REQUEST_TIMEOUT_MS,
   RETRY_LIFETIME_MS,
 } from "@/lib/constants";
 import {
+  isHistoricalActivity,
+  isLocalActivityEcho,
+  parseActivityTick,
+  remoteBurstCount,
+} from "@/lib/client/activity";
+import {
   applyClickAck,
+  applyRealtimeTotal,
   applyStatsSnapshot,
   createClickEngineState,
   displayedClicks,
@@ -46,7 +58,17 @@ import {
   readSharedHeartbeatAt,
   writeSharedHeartbeatAt,
 } from "@/lib/client/storage";
+import { readTabId } from "@/lib/client/tab-id";
+import { useRealtime } from "@/lib/realtime-client";
 import { INITIAL_RESPONSE, nextResponse } from "@/lib/responses";
+
+function nowMs() {
+  return Date.now();
+}
+
+function randomUnit() {
+  return Math.random();
+}
 
 async function fetchJson(
   input: string,
@@ -82,12 +104,58 @@ async function fetchJson(
   }
 }
 
-export function HomeExperience() {
+export function HomeExperience({
+  activityChannel,
+}: {
+  activityChannel: string;
+}) {
+  return (
+    <AppRealtimeProvider>
+      <HomeExperienceInner activityChannel={activityChannel} />
+    </AppRealtimeProvider>
+  );
+}
+
+function ActivitySubscriber({
+  activityChannel,
+  enabled,
+  onData,
+  onStatus,
+}: {
+  activityChannel: string;
+  enabled: boolean;
+  onData: (data: unknown) => void;
+  onStatus: (status: string) => void;
+}) {
+  use(browser());
+  const { status } = useRealtime({
+    enabled,
+    channels: [activityChannel],
+    events: ["activity.tick"],
+    onData({ data }) {
+      onData(data);
+    },
+  });
+
+  useEffect(() => {
+    onStatus(status);
+  }, [onStatus, status]);
+
+  return null;
+}
+
+function HomeExperienceInner({
+  activityChannel,
+}: {
+  activityChannel: string;
+}) {
   const [countValue, setCountValue] = useState<number | null>(null);
   const [countIntroDone, setCountIntroDone] = useState(false);
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [presenceLive, setPresenceLive] = useState(false);
   const [response, setResponse] = useState(INITIAL_RESPONSE);
+  const [realtimeEnabled, setRealtimeEnabled] = useState(true);
+  const [realtimeStatus, setRealtimeStatus] = useState("disconnected");
 
   const engineRef = useRef<ClickEngineState>(createClickEngineState());
   const particlesRef = useRef<BitcoinParticlesHandle | null>(null);
@@ -95,20 +163,28 @@ export function HomeExperience() {
   const personalTotalRef = useRef(0);
   const personalReadyRef = useRef(false);
   const sessionIdRef = useRef<string>("");
+  const tabIdRef = useRef<string>("");
   const personalDeltaRef = useRef(0);
   const personalTimerRef = useRef<number | null>(null);
   const flushTimerRef = useRef<number | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const presenceTimerRef = useRef<number | null>(null);
+  const remotePressTimerRef = useRef<number | null>(null);
   const statsInFlightRef = useRef(false);
   const presenceInFlightRef = useRef(false);
   const lastClickAtRef = useRef(0);
   const lastClicksAtRef = useRef(0);
   const lastOnlineAtRef = useRef(0);
   const lastHeartbeatAtRef = useRef(0);
+  const lastRemoteBurstAtRef = useRef(0);
+  const lastRemoteResponseAtRef = useRef(0);
+  const lastActivitySeqRef = useRef(0);
+  const liveEffectsAfterRef = useRef(0);
+  const recentFlushesRef = useRef<number[]>([]);
   const hiddenFlushSentRef = useRef(false);
   const visibleRef = useRef(true);
   const flushInFlightRef = useRef(false);
+  const realtimeHealthyRef = useRef(false);
 
   function publishCount() {
     setCountValue(displayedClicks(engineRef.current));
@@ -160,6 +236,13 @@ export function HomeExperience() {
     }
   }
 
+  function recentFlushCount(now: number) {
+    recentFlushesRef.current = recentFlushesRef.current.filter(
+      (stamp) => now - stamp < 4000,
+    );
+    return recentFlushesRef.current.length;
+  }
+
   function scheduleFlush(delayMs?: number) {
     if (!visibleRef.current && delayMs !== 0) {
       return;
@@ -169,7 +252,15 @@ export function HomeExperience() {
       return;
     }
 
-    const wait = delayMs ?? nextFlushDelayMs(engineRef.current, Date.now());
+    const now = nowMs();
+    const wait =
+      delayMs ??
+      nextFlushDelayMs(
+        engineRef.current,
+        now,
+        recentFlushCount(now),
+        randomUnit(),
+      );
     if (wait === null) {
       clearTimer(flushTimerRef);
       return;
@@ -182,6 +273,78 @@ export function HomeExperience() {
     }, wait);
   }
 
+  function pressButtonRemotely() {
+    const button = buttonRef.current;
+    if (!button || button.matches(":active")) {
+      return;
+    }
+
+    button.classList.add("is-remote-press");
+    clearTimer(remotePressTimerRef);
+    remotePressTimerRef.current = window.setTimeout(() => {
+      remotePressTimerRef.current = null;
+      button.classList.remove("is-remote-press");
+    }, REMOTE_PRESS_MS);
+  }
+
+  function handleRemoteActivity(raw: unknown) {
+    const event = parseActivityTick(raw);
+    if (!event) {
+      return;
+    }
+
+    if (event.s <= lastActivitySeqRef.current) {
+      engineRef.current = applyRealtimeTotal(engineRef.current, event.t);
+      lastClicksAtRef.current = Date.now();
+      publishOnline(event.n);
+      publishCount();
+      return;
+    }
+
+    lastActivitySeqRef.current = event.s;
+    engineRef.current = applyRealtimeTotal(engineRef.current, event.t);
+    lastClicksAtRef.current = Date.now();
+    publishOnline(event.n);
+    publishCount();
+
+    if (event.d <= 0) {
+      return;
+    }
+
+    if (isHistoricalActivity(event.at, liveEffectsAfterRef.current)) {
+      return;
+    }
+
+    if (
+      isLocalActivityEcho({
+        tabId: tabIdRef.current,
+        origins: event.o,
+        originCount: event.oc,
+        lastLocalClickAt: lastClickAtRef.current,
+      })
+    ) {
+      return;
+    }
+
+    const now = nowMs();
+    if (now - lastRemoteBurstAtRef.current >= REMOTE_BURST_MIN_INTERVAL_MS) {
+      lastRemoteBurstAtRef.current = now;
+      pressButtonRemotely();
+      particlesRef.current?.burstFromButton(
+        buttonRef.current,
+        remoteBurstCount(event.d),
+      );
+    }
+
+    if (
+      now - lastRemoteResponseAtRef.current >= REMOTE_RESPONSE_MIN_INTERVAL_MS &&
+      now - lastClickAtRef.current >= REMOTE_RESPONSE_MIN_INTERVAL_MS
+    ) {
+      lastRemoteResponseAtRef.current = now;
+      setResponse((current) => nextResponse(current));
+    }
+  }
+
   async function flushClicks(useKeepalive: boolean) {
     if (!useKeepalive) {
       if (flushInFlightRef.current) {
@@ -190,7 +353,7 @@ export function HomeExperience() {
       flushInFlightRef.current = true;
     }
 
-    const now = Date.now();
+    const now = nowMs();
     let state = engineRef.current;
 
     if (state.inflight && now - state.inflight.firstAttemptAt >= RETRY_LIFETIME_MS) {
@@ -213,7 +376,11 @@ export function HomeExperience() {
       return;
     }
 
-    const heartbeatDue = shouldPiggybackHeartbeat(Date.now(), currentHeartbeatAt());
+    recentFlushesRef.current.push(now);
+    const heartbeatDue =
+      !useKeepalive &&
+      visibleRef.current &&
+      shouldPiggybackHeartbeat(nowMs(), currentHeartbeatAt());
 
     try {
       const result = await fetchJson("/api/clicks", {
@@ -224,6 +391,7 @@ export function HomeExperience() {
           sessionId: sessionIdRef.current,
           clicks: batch.clicks,
           heartbeat: heartbeatDue,
+          tabId: tabIdRef.current,
         }),
         keepalive: useKeepalive,
       });
@@ -245,7 +413,7 @@ export function HomeExperience() {
           online?: number;
         };
         engineRef.current = applyClickAck(engineRef.current, ack);
-        lastClicksAtRef.current = Date.now();
+        lastClicksAtRef.current = nowMs();
         if (typeof ack.online === "number") {
           publishOnline(ack.online);
           markHeartbeat();
@@ -263,7 +431,7 @@ export function HomeExperience() {
         return;
       }
 
-      engineRef.current = markRetry(engineRef.current, Date.now());
+      engineRef.current = markRetry(engineRef.current, nowMs());
       publishCount();
       const retryAfterMs =
         result.retryAfter && result.retryAfter > 0
@@ -276,7 +444,7 @@ export function HomeExperience() {
         return;
       }
 
-      engineRef.current = markRetry(engineRef.current, Date.now());
+      engineRef.current = markRetry(engineRef.current, nowMs());
       publishCount();
       scheduleFlush();
       void sendPresence();
@@ -292,9 +460,10 @@ export function HomeExperience() {
       !shouldFetchStats({
         visible: visibleRef.current,
         inFlight: statsInFlightRef.current,
-        now: Date.now(),
+        now: nowMs(),
         lastOnlineAt: lastOnlineAtRef.current,
         lastClicksAt: lastClicksAtRef.current,
+        realtimeHealthy: realtimeHealthyRef.current,
       })
     ) {
       if (shouldRunVisibleSync(visibleRef.current) && !statsInFlightRef.current) {
@@ -316,7 +485,7 @@ export function HomeExperience() {
       ) {
         const stats = result.body as { clicks: number; online: number };
         engineRef.current = applyStatsSnapshot(engineRef.current, stats.clicks);
-        lastClicksAtRef.current = Date.now();
+        lastClicksAtRef.current = nowMs();
         publishOnline(stats.online);
         publishCount();
       } else {
@@ -340,11 +509,11 @@ export function HomeExperience() {
       return;
     }
 
-    const idleFor = Date.now() - lastClickAtRef.current;
+    const idleFor = nowMs() - lastClickAtRef.current;
     pollTimerRef.current = window.setTimeout(() => {
       pollTimerRef.current = null;
       void refreshStats();
-    }, pollDelayMs(idleFor || 0));
+    }, pollDelayMs(idleFor || 0, randomUnit(), realtimeHealthyRef.current));
   }
 
   async function sendPresence(force = false) {
@@ -352,7 +521,7 @@ export function HomeExperience() {
       !shouldSendStandaloneHeartbeat({
         visible: visibleRef.current,
         inFlight: presenceInFlightRef.current,
-        now: Date.now(),
+        now: nowMs(),
         lastHeartbeatAt: currentHeartbeatAt(),
         force,
       })
@@ -363,13 +532,20 @@ export function HomeExperience() {
       return;
     }
 
+    if (!sessionIdRef.current || !tabIdRef.current) {
+      return;
+    }
+
     presenceInFlightRef.current = true;
 
     try {
       const result = await fetchJson("/api/presence", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: sessionIdRef.current }),
+        body: JSON.stringify({
+          sessionId: sessionIdRef.current,
+          tabId: tabIdRef.current,
+        }),
       });
 
       if (
@@ -387,6 +563,30 @@ export function HomeExperience() {
       presenceInFlightRef.current = false;
       schedulePresence();
     }
+  }
+
+  function sendPresenceLeave(keepalive: boolean) {
+    const sessionId = sessionIdRef.current;
+    const tabId = tabIdRef.current;
+    if (!sessionId || !tabId) {
+      return;
+    }
+
+    void fetch("/api/presence", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, tabId, leave: true }),
+      keepalive,
+      cache: "no-store",
+    })
+      .then(() => {
+        if (!keepalive && visibleRef.current) {
+          void sendPresence(true);
+        }
+      })
+      .catch(() => {
+        // Departure is best effort; server-side expiry remains authoritative.
+      });
   }
 
   function schedulePresence() {
@@ -430,14 +630,17 @@ export function HomeExperience() {
 
   useEffect(() => {
     sessionIdRef.current = readSessionId();
+    tabIdRef.current = readTabId();
     personalTotalRef.current = Math.max(
       personalTotalRef.current,
       readPersonalClicks(),
     );
     personalReadyRef.current = true;
     visibleRef.current = document.visibilityState === "visible";
-    lastClickAtRef.current = Date.now();
+    setRealtimeEnabled(visibleRef.current);
+    lastClickAtRef.current = nowMs();
     lastHeartbeatAtRef.current = readSharedHeartbeatAt();
+    liveEffectsAfterRef.current = nowMs();
 
     const startTimer = window.setTimeout(() => {
       void refreshStats();
@@ -447,6 +650,7 @@ export function HomeExperience() {
     function onVisibilityChange() {
       const visible = document.visibilityState === "visible";
       visibleRef.current = visible;
+      setRealtimeEnabled(visible);
 
       if (!visible) {
         clearTimer(pollTimerRef);
@@ -456,10 +660,12 @@ export function HomeExperience() {
           hiddenFlushSentRef.current = true;
           void flushClicks(true);
         }
+        sendPresenceLeave(false);
         return;
       }
 
       hiddenFlushSentRef.current = false;
+      liveEffectsAfterRef.current = nowMs();
       void refreshStats();
       void sendPresence(true);
       scheduleFlush();
@@ -467,10 +673,31 @@ export function HomeExperience() {
 
     function onPageHide() {
       persistPersonalClicks();
+      visibleRef.current = false;
       if (!hiddenFlushSentRef.current) {
         hiddenFlushSentRef.current = true;
         void flushClicks(true);
       }
+      sendPresenceLeave(true);
+    }
+
+    function onPageShow(event: PageTransitionEvent) {
+      if (!event.persisted) {
+        return;
+      }
+
+      const visible = document.visibilityState === "visible";
+      visibleRef.current = visible;
+      setRealtimeEnabled(visible);
+      if (!visible) {
+        return;
+      }
+
+      hiddenFlushSentRef.current = false;
+      liveEffectsAfterRef.current = nowMs();
+      void refreshStats();
+      void sendPresence(true);
+      scheduleFlush();
     }
 
     function onStorage(event: StorageEvent) {
@@ -490,6 +717,7 @@ export function HomeExperience() {
 
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     window.addEventListener("storage", onStorage);
 
     return () => {
@@ -499,16 +727,44 @@ export function HomeExperience() {
       clearTimer(pollTimerRef);
       clearTimer(presenceTimerRef);
       clearTimer(personalTimerRef);
+      clearTimer(remotePressTimerRef);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("storage", onStorage);
     };
     // The live sync loop is intentionally started once per mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    realtimeHealthyRef.current = realtimeStatus === "connected";
+    if (realtimeStatus !== "connected") {
+      return;
+    }
+
+    liveEffectsAfterRef.current = nowMs();
+    const syncTimer = window.setTimeout(() => {
+      void refreshStats();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(syncTimer);
+    };
+    // Re-sync the authoritative total after each successful connection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realtimeStatus]);
+
   return (
     <>
+      <Suspense fallback={null}>
+        <ActivitySubscriber
+          activityChannel={activityChannel}
+          enabled={realtimeEnabled}
+          onData={handleRemoteActivity}
+          onStatus={setRealtimeStatus}
+        />
+      </Suspense>
       <BitcoinParticles ref={particlesRef} />
       <p className="home-counter tabular-nums">
         {countValue === null ? (

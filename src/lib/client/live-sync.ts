@@ -4,6 +4,7 @@ import {
   STATS_POLL_IDLE_MS,
   STATS_POLL_MS,
   STATS_POLL_QUIET_MS,
+  STATS_POLL_REALTIME_MS,
 } from "@/lib/constants";
 
 export function formatCount(value: number): string {
@@ -22,7 +23,12 @@ export function formatOnlinePresence(online: number | null): string {
 export function pollDelayMs(
   idleForMs: number,
   random = Math.random(),
+  realtimeHealthy = false,
 ): number {
+  if (realtimeHealthy) {
+    return Math.round(STATS_POLL_REALTIME_MS * (0.85 + random * 0.3));
+  }
+
   const base =
     idleForMs > 180_000
       ? STATS_POLL_QUIET_MS
@@ -50,6 +56,7 @@ export function shouldFetchStats(input: {
   now: number;
   lastOnlineAt: number;
   lastClicksAt: number;
+  realtimeHealthy?: boolean;
 }): boolean {
   if (!input.visible || input.inFlight) {
     return false;
@@ -63,7 +70,7 @@ export function shouldFetchStats(input: {
   const clicksFresh = isFreshTimestamp(
     input.lastClicksAt,
     input.now,
-    STATS_POLL_MS,
+    input.realtimeHealthy ? STATS_POLL_REALTIME_MS : STATS_POLL_MS,
   );
 
   return !(onlineFresh && clicksFresh);

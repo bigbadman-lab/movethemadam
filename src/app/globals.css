@@ -229,7 +229,8 @@ select {
     filter 80ms ease;
 }
 
-.coin-button:active {
+.coin-button:active,
+.coin-button.is-remote-press {
   box-shadow: 0 2px 0 #000000;
   transform: translateY(4px);
 }
@@ -355,7 +356,8 @@ select {
   }
 
   .coin-button,
-  .coin-button:active {
+  .coin-button:active,
+  .coin-button.is-remote-press {
     transition: none;
   }
 }

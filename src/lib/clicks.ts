@@ -1,4 +1,7 @@
-import { BATCH_IDEMPOTENCY_TTL_SECONDS } from "@/lib/constants";
+import {
+  BATCH_IDEMPOTENCY_TTL_SECONDS,
+  PRESENCE_TAB_TTL_SECONDS,
+} from "@/lib/constants";
 import { redisKey } from "@/lib/namespace";
 import { presenceMinScore } from "@/lib/presence";
 import type { RedisEvalClient } from "@/lib/redis-types";
@@ -18,16 +21,19 @@ export async function applyClickBatch(
     sessionId: string;
     clicks: number;
     heartbeat: boolean;
+    tabId?: string;
     nowMs?: number;
   },
 ): Promise<ClickBatchResult> {
   const nowMs = input.nowMs ?? Date.now();
+  const tabId = input.tabId ?? "";
   const result = await redis.eval<unknown[]>(
     CLICK_BATCH_SCRIPT,
     [
       redisKey("clicks"),
       redisKey(`batch:${input.batchId}`),
       redisKey("presence"),
+      redisKey(`presence:tabs:${input.sessionId}`),
     ],
     [
       input.clicks,
@@ -36,6 +42,8 @@ export async function applyClickBatch(
       nowMs,
       input.heartbeat ? 1 : 0,
       presenceMinScore(nowMs),
+      tabId,
+      PRESENCE_TAB_TTL_SECONDS,
     ],
   );
 
