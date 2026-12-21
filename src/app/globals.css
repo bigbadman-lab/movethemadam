@@ -272,6 +272,58 @@ select {
   text-underline-offset: 0.15em;
 }
 
+.home-footer .share-button {
+  color: #000000;
+  text-decoration: none;
+}
+
+.share-button {
+  display: inline-flex;
+  width: min(100%, 16.5rem);
+  min-height: 2.85rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+  padding: 0.55rem 0.9rem 0.62rem;
+  border: 3px solid #000000;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 5px 0 #000000;
+  color: #000000;
+  font-size: clamp(0.78rem, 0.72rem + 0.3vw, 0.92rem);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  text-decoration: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+  transform: translateY(0);
+  transition:
+    transform 80ms ease,
+    box-shadow 80ms ease,
+    filter 80ms ease;
+}
+
+.share-button-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: 0 0 auto;
+}
+
+.share-button:active {
+  box-shadow: 0 2px 0 #000000;
+  transform: translateY(3px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .share-button:hover {
+    filter: brightness(0.97);
+  }
+}
+
 @keyframes online-pulse {
   0%,
   100% {
@@ -335,6 +387,10 @@ select {
     letter-spacing: 0.01em;
     padding-inline: 0.55rem;
   }
+
+  .share-button {
+    width: min(100%, 15.5rem);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -357,7 +413,9 @@ select {
 
   .coin-button,
   .coin-button:active,
-  .coin-button.is-remote-press {
+  .coin-button.is-remote-press,
+  .share-button,
+  .share-button:active {
     transition: none;
   }
 }
